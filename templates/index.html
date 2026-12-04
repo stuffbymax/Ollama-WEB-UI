@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f7f7f5">
+    <title>Ollama Chat</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" id="sidebar">
+        <div class="sidebar-top">
+          <a class="brand" href="/" aria-label="Ollama Chat home">
+            <span class="brand-mark" aria-hidden="true">o</span>
+            <span>ollama chat</span>
+          </a>
+          <button class="icon-button mobile-close" id="close-sidebar" aria-label="Close menu">×</button>
+        </div>
+        <button class="new-chat-button" id="new-chat">
+          <span aria-hidden="true">＋</span> New chat
+          <kbd>⌘ K</kbd>
+        </button>
+        <div class="history-heading">YOUR CHATS</div>
+        <nav class="chat-list" id="chat-list" aria-label="Chat history"></nav>
+        <div class="sidebar-footer">
+          <span class="status-dot" id="status-dot"></span>
+          <span id="connection-status">Connecting to Ollama…</span>
+        </div>
+      </aside>
+
+      <main class="main-panel">
+        <header class="topbar">
+          <button class="icon-button menu-button" id="open-sidebar" aria-label="Open menu">☰</button>
+          <div class="model-picker">
+            <select id="model-select" aria-label="Choose model">
+              <option value="">Loading models…</option>
+            </select>
+            <span class="select-chevron" aria-hidden="true">⌄</span>
+          </div>
+          <a class="ollama-link" href="https://ollama.com" target="_blank" rel="noreferrer">Ollama <span aria-hidden="true">↗</span></a>
+        </header>
+
+        <section class="conversation" id="conversation" aria-live="polite">
+          <div class="welcome" id="welcome">
+            <div class="welcome-mark" aria-hidden="true">o</div>
+            <p class="eyebrow">YOUR LOCAL AI, IN A SIMPLE SPACE</p>
+            <h1>What’s on your mind?</h1>
+            <p class="welcome-copy">Choose a model and start a conversation. Your chats stay in this browser.</p>
+            <div class="suggestions">
+              <button class="suggestion" data-prompt="Explain a tricky idea in simple terms">Explain something simply <span>↗</span></button>
+              <button class="suggestion" data-prompt="Help me brainstorm a creative project">Brainstorm an idea <span>↗</span></button>
+              <button class="suggestion" data-prompt="Help me write and improve some code">Get help with code <span>↗</span></button>
+            </div>
+          </div>
+          <div class="messages" id="messages"></div>
+        </section>
+
+        <div class="composer-wrap">
+          <div class="composer">
+            <div class="attachment-list" id="attachment-list"></div>
+            <textarea id="prompt" rows="1" placeholder="Message your model…" aria-label="Message your model"></textarea>
+            <div class="composer-bottom">
+              <div class="composer-tools">
+                <input id="file-input" type="file" hidden accept=".txt,.md,.csv,.json,.py,.js,.ts,.tsx,.html,.css,.xml,.yaml,.yml,.toml,.ini,.cfg,.log,.sql,.sh,.c,.cpp,.h,.go,.java,.rb,.rs,.jpg,.jpeg,.png,.webp">
+                <button class="tool-button" id="attach-button" aria-label="Attach a file" title="Attach a text file or image">＋</button>
+                <span class="upload-hint">Attach a file or image</span>
+              </div>
+              <button class="send-button" id="send-button" aria-label="Send message" title="Send message">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>
+              </button>
+            </div>
+          </div>
+          <p class="disclaimer">Runs locally with Ollama. Model responses may be inaccurate.</p>
+        </div>
+      </main>
+    </div>
+    <div class="toast" id="toast" role="status"></div>
+    <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+  </body>
+</html>
