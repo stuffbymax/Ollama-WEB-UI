@@ -38,7 +38,12 @@
             </select>
             <span class="select-chevron" aria-hidden="true">⌄</span>
           </div>
-          <a class="ollama-link" href="https://ollama.com" target="_blank" rel="noreferrer">Ollama <span aria-hidden="true">↗</span></a>
+          <div class="topbar-actions">
+            <button class="settings-button" id="settings-button" aria-label="Open settings" title="Tools & settings">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 0 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 0 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 0 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z"/></svg>
+            </button>
+            <a class="ollama-link" href="https://ollama.com" target="_blank" rel="noreferrer">Ollama <span aria-hidden="true">↗</span></a>
+          </div>
         </header>
 
         <section class="conversation" id="conversation" aria-live="polite">
@@ -75,6 +80,33 @@
         </div>
       </main>
     </div>
+    <dialog class="settings-dialog" id="settings-dialog" aria-labelledby="settings-title">
+      <div class="settings-header">
+        <div>
+          <p class="settings-eyebrow">PERSONALIZE YOUR CHAT</p>
+          <h2 id="settings-title">Tools & settings</h2>
+        </div>
+        <button class="icon-button settings-close" id="settings-close" aria-label="Close settings">×</button>
+      </div>
+      <section class="settings-section" aria-labelledby="tools-heading">
+        <h3 id="tools-heading">TOOLS</h3>
+        <label class="setting-row" for="web-search-toggle">
+          <span class="setting-icon" aria-hidden="true">⌕</span>
+          <span class="setting-copy">
+            <span class="setting-name">Web search & browsing</span>
+            <span class="setting-description">Search the web and read pages for current answers. Your local model stays in control.</span>
+          </span>
+          <input id="web-search-toggle" class="setting-toggle" type="checkbox">
+          <span class="toggle-track" aria-hidden="true"></span>
+        </label>
+        <p class="tool-availability" id="web-search-availability" aria-live="polite">Checking web search setup…</p>
+        <p class="settings-note">Search is opt-in per browser. When enabled, your latest question is sent to Ollama’s web API. The API key remains on this server.</p>
+      </section>
+      <div class="settings-footer">
+        <span>More tools can be added here.</span>
+        <button class="settings-done" id="settings-done">Done</button>
+      </div>
+    </dialog>
     <div class="toast" id="toast" role="status"></div>
     <script src="{{ url_for('static', filename='app.js') }}" defer></script>
   </body>

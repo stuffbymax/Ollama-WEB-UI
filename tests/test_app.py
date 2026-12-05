@@ -1,6 +1,7 @@
 import io
+import os
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import app
 
@@ -40,6 +41,118 @@ class OllamaWebUITests(unittest.TestCase):
     def test_chat_rejects_non_object_json(self):
         response = self.client.post("/api/chat", json=[])
         self.assertEqual(response.status_code, 400)
+
+    def test_chat_rejects_invalid_web_search_setting(self):
+        response = self.client.post(
+            "/api/chat",
+            json={"model": "qwen2.5:0.5b", "messages": [{"role": "user", "content": "Hi"}],
+                  "web_search": "yes"},
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_web_search_requires_server_api_key(self):
+        with patch.dict(os.environ, {}, clear=True):
+            response = self.client.post(
+                "/api/chat",
+                json={"model": "qwen2.5:0.5b", "messages": [{"role": "user", "content": "News"}],
+                      "web_search": True},
+            )
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("OLLAMA_API_KEY", response.json["error"])
+
+    def test_settings_reports_availability_without_returning_api_key(self):
+        secret = "not-for-the-browser"
+        with patch.dict(os.environ, {"OLLAMA_API_KEY": secret}):
+            response = self.client.get("/api/settings")
+        self.assertEqual(response.json, {"web_search_available": True})
+        self.assertNotIn(secret, response.get_data(as_text=True))
+
+    def test_blocks_private_and_non_https_web_urls(self):
+        self.assertFalse(app._is_safe_web_url("https://127.0.0.1/admin"))
+        self.assertFalse(app._is_safe_web_url("http://example.com"))
+        self.assertFalse(app._is_safe_web_url("https://localhost"))
+
+    @patch("app.requests.post")
+    def test_chat_without_web_search_stays_on_local_ollama(self, post):
+        upstream = Mock()
+        upstream.ok = True
+        upstream.iter_lines.return_value = [b'{"message":{"content":"Local."}}']
+        post.return_value = upstream
+        response = self.client.post(
+            "/api/chat",
+            json={"model": "qwen2.5:0.5b", "messages": [{"role": "user", "content": "Hi"}]},
+        )
+        self.assertEqual(response.mimetype, "text/plain")
+        self.assertEqual(response.get_data(as_text=True), "Local.")
+        self.assertTrue(post.call_args.args[0].startswith(app.OLLAMA_URL))
+
+    @patch("app.socket.getaddrinfo", return_value=[
+        (None, None, None, None, ("93.184.216.34", 443)),
+    ])
+    def test_accepts_public_https_web_url(self, _getaddrinfo):
+        self.assertTrue(app._is_safe_web_url("https://example.com/article"))
+
+    @patch("app.requests.post")
+    def test_web_api_rejects_redirects_without_following_them(self, post):
+        response = Mock()
+        response.status_code = 302
+        response.json.return_value = {}
+        post.return_value = response
+        with self.assertRaises(app.requests.HTTPError):
+            app._web_api_request("web_search", "server-key", {"query": "test"})
+        self.assertFalse(post.call_args.kwargs["allow_redirects"])
+
+    @patch("app.requests.post")
+    @patch("app._fetch_web_source")
+    @patch("app._search_web")
+    def test_web_chat_streams_sources_and_local_answer(self, search, fetch, post):
+        search.return_value = [{
+            "title": "Example article",
+            "url": "https://example.com/article",
+            "content": "A useful search snippet.",
+        }]
+        fetch.side_effect = lambda source, _key: source.update(content="Fetched article text.")
+        upstream = Mock()
+        upstream.ok = True
+        upstream.iter_lines.return_value = [b'{"message":{"content":"Answer [1]."}}']
+        post.return_value = upstream
+
+        with patch.dict(os.environ, {"OLLAMA_API_KEY": "server-only-test-key"}):
+            response = self.client.post(
+                "/api/chat",
+                json={"model": "qwen2.5:0.5b",
+                      "messages": [{"role": "user", "content": "What happened today?"}],
+                      "web_search": True},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        body = response.get_data(as_text=True)
+        self.assertIn("event: status", body)
+        self.assertIn("event: sources", body)
+        self.assertIn("example.com/article", body)
+        self.assertIn("Answer [1].", body)
+        self.assertNotIn("server-only-test-key", body)
+        sent_messages = post.call_args.kwargs["json"]["messages"]
+        self.assertEqual(sent_messages[0]["role"], "system")
+        self.assertIn("Fetched article text.", sent_messages[-1]["content"])
+
+    @patch("app.requests.post")
+    @patch("app._search_web", side_effect=app.requests.ConnectionError("offline"))
+    def test_web_search_failure_falls_back_to_local_chat(self, _search, post):
+        upstream = Mock()
+        upstream.ok = True
+        upstream.iter_lines.return_value = [b'{"message":{"content":"Local answer."}}']
+        post.return_value = upstream
+        with patch.dict(os.environ, {"OLLAMA_API_KEY": "server-only-test-key"}):
+            response = self.client.post(
+                "/api/chat",
+                json={"model": "qwen2.5:0.5b",
+                      "messages": [{"role": "user", "content": "Question"}],
+                      "web_search": True},
+            )
+        body = response.get_data(as_text=True)
+        self.assertIn("Web search failed", body)
+        self.assertIn("Local answer.", body)
 
     @patch("app.requests.get")
     def test_models_returns_ollama_model_list(self, get):
