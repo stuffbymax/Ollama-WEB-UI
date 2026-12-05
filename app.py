@@ -112,6 +112,20 @@ def _web_api_request(endpoint, api_key, payload):
     return result
 
 
+def _web_api_error_detail(error, api_key):
+    response = error.response
+    if response is None:
+        return ""
+    try:
+        body = response.json()
+    except ValueError:
+        return ""
+    detail = body.get("error") if isinstance(body, dict) else None
+    if not isinstance(detail, str):
+        return ""
+    return detail.replace(api_key, "[redacted]")[:300]
+
+
 def _event(name, data):
     return f"event: {name}\ndata: {json.dumps(data, ensure_ascii=True)}\n\n"
 
@@ -205,6 +219,12 @@ def set_web_api_key():
         status = error.response.status_code if error.response is not None else 502
         if status in (401, 403):
             return jsonify({"error": "Ollama rejected this API key. Check that it is active."}), 401
+        detail = _web_api_error_detail(error, api_key)
+        if status == 402:
+            message = "Ollama returned HTTP 402."
+            if detail:
+                message += f" Details: {detail}"
+            return jsonify({"error": message}), 402
         return jsonify({"error": f"Ollama key validation failed (HTTP {status})."}), 502
     except (requests.RequestException, ValueError):
         return jsonify({"error": "Could not validate the key with Ollama. Check the server connection."}), 502

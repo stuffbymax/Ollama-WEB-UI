@@ -102,6 +102,26 @@ class OllamaWebUITests(unittest.TestCase):
         self.assertEqual(app._web_api_key(), "existing-valid-key")
 
     @patch("app._web_api_request")
+    def test_settings_surfaces_sanitized_402_detail(self, validate):
+        api_key = "private-test-key"
+        error = app.requests.HTTPError(
+            "payment required",
+            response=Mock(
+                status_code=402,
+                json=Mock(return_value={"error": f"account issue: {api_key}"}),
+            ),
+        )
+        validate.side_effect = error
+        response = self.client.post(
+            "/api/settings/web-key",
+            json={"api_key": api_key},
+            headers={"Origin": "http://localhost"},
+        )
+        self.assertEqual(response.status_code, 402)
+        self.assertIn("account issue", response.json["error"])
+        self.assertNotIn(api_key, response.get_data(as_text=True))
+
+    @patch("app._web_api_request")
     def test_settings_rejects_cross_origin_key_updates(self, validate):
         response = self.client.post(
             "/api/settings/web-key",
