@@ -57,7 +57,7 @@ python3 app.py
 ```
 
 
-Open [http://127.0.0.1:5000](http://127.0.0.1:5000). To use a different Ollama server, set `OLLAMA_URL` before starting the app. To allow other browser origins, set `CORS_ORIGINS` to a comma-separated list.
+Open [http://192.168.1.245:5008](http://192.168.1.245:5008). To use a different Ollama server, set `OLLAMA_URL` before starting the app. To allow other browser origins, set `CORS_ORIGINS` to a comma-separated list.
 
 To enable web search, create an API key in [Ollama account settings](https://ollama.com/settings/keys) and set `OLLAMA_API_KEY` in the environment where Flask runs. The key stays on the server and is never sent to the browser. For example, in PowerShell, set it in the same terminal before starting Flask:
 

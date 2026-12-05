@@ -31,7 +31,7 @@ MAX_WEB_CONTENT_CHARS = 3500
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES * 2 + 1024 * 1024
 allowed_origins = os.environ.get(
-    "CORS_ORIGINS", "http://localhost:5000,http://127.0.0.1:5000"
+    "CORS_ORIGINS", "http://localhost:5000,http://192.168.1.245:5008"
 ).split(",")
 CORS(app, resources={r"/api/*": {"origins": allowed_origins}})
 
