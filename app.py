@@ -147,6 +147,11 @@ def index():
     return render_template("index.html")
 
 
+@app.get("/settings")
+def settings_page():
+    return render_template("settings.html")
+
+
 @app.get("/api/settings")
 def settings():
     return jsonify({"web_search_available": bool(os.environ.get("OLLAMA_API_KEY", "").strip())})

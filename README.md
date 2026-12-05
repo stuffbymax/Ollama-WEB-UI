@@ -2,7 +2,7 @@
 
 A lightweight, local-first chat interface for Ollama built with Python, Flask, and Flask-Cors. It includes a responsive chat UI, model selection, browser-local conversation history, streamed responses, and text/image attachments.
 
-Web search and browsing are optional tools in **Settings → Tools & settings**. They use Ollama's [Web Search](https://docs.ollama.com/capabilities/web-search) and Web Fetch APIs; the selected local model answers using a small, bounded set of search results and fetched pages. The orchestration does not rely on model tool-calling support, so it also works with smaller models such as Qwen2.5 0.5B. Without results, the app continues with a local-only answer and shows a warning. Normal chat remains local when the setting is off.
+Web search and browsing are optional tools on the separate **Settings** page at `/settings`. They use Ollama's [Web Search](https://docs.ollama.com/capabilities/web-search) and Web Fetch APIs; the selected local model answers using a small, bounded set of search results and fetched pages. The orchestration does not rely on model tool-calling support, so it also works with smaller models such as Qwen2.5 0.5B. Without results, the app continues with a local-only answer and shows a warning. Normal chat remains local when the setting is off.
 
 ## Requirements
 

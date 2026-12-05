@@ -418,44 +418,16 @@ document.getElementById("send-button").addEventListener("click", sendMessage);
 document.getElementById("attach-button").addEventListener("click", () => fileInput.click());
 document.getElementById("open-sidebar").addEventListener("click", () => document.getElementById("sidebar").classList.add("open"));
 document.getElementById("close-sidebar").addEventListener("click", closeSidebar);
-const settingsDialog = document.getElementById("settings-dialog");
-const webSearchToggle = document.getElementById("web-search-toggle");
-webSearchToggle.checked = webSearchEnabled;
-document.getElementById("settings-button").addEventListener("click", () => settingsDialog.showModal());
-document.getElementById("settings-close").addEventListener("click", () => settingsDialog.close());
-document.getElementById("settings-done").addEventListener("click", () => settingsDialog.close());
-settingsDialog.addEventListener("click", event => {
-  if (event.target === settingsDialog) settingsDialog.close();
-});
-webSearchToggle.addEventListener("change", () => {
-  webSearchEnabled = webSearchToggle.checked;
-  try {
-    localStorage.setItem(WEB_SEARCH_KEY, String(webSearchEnabled));
-  } catch {
-    showToast("This setting could not be saved in this browser.");
-  }
-});
 fetch("/api/settings")
   .then(response => response.json())
   .then(data => {
-    const availability = document.getElementById("web-search-availability");
-    if (data.web_search_available) {
-      availability.textContent = "Ready — Ollama API key is configured.";
-      availability.classList.remove("unavailable");
-    } else {
-      availability.textContent = "Unavailable — set OLLAMA_API_KEY on the server to enable this tool.";
-      availability.classList.add("unavailable");
-      webSearchToggle.disabled = true;
-      webSearchToggle.checked = false;
+    if (!data.web_search_available) {
+      if (webSearchEnabled) showToast("Web search is unavailable; continuing with local chat.");
       webSearchEnabled = false;
     }
   })
   .catch(() => {
-    const availability = document.getElementById("web-search-availability");
-    availability.textContent = "Could not check web search availability.";
-    availability.classList.add("unavailable");
-    webSearchToggle.disabled = true;
-    webSearchToggle.checked = false;
+    if (webSearchEnabled) showToast("Could not check web search; continuing with local chat.");
     webSearchEnabled = false;
   });
 fileInput.addEventListener("change", async () => {

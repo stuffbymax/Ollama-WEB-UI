@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f7f7f5">
+    <title>Settings · Ollama Chat</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  </head>
+  <body>
+    <div class="settings-page">
+      <header class="settings-page-top">
+        <a class="brand" href="/" aria-label="Ollama Chat home">
+          <span class="brand-mark" aria-hidden="true">o</span>
+          <span>ollama chat</span>
+        </a>
+        <a class="back-to-chat" href="/">← Back to chat</a>
+      </header>
+      <main class="settings-page-main">
+        <p class="settings-eyebrow">PERSONALIZE YOUR CHAT</p>
+        <h1>Tools & settings</h1>
+        <p class="settings-page-description">Choose which tools your assistant can use. These preferences are saved in this browser.</p>
+
+        <section class="settings-card" aria-labelledby="tools-heading">
+          <div class="settings-section">
+            <h2 id="tools-heading">Tools</h2>
+            <label class="setting-row" for="web-search-toggle">
+              <span class="setting-icon" aria-hidden="true">⌕</span>
+              <span class="setting-copy">
+                <span class="setting-name">Web search & browsing</span>
+                <span class="setting-description">Search the web and read pages for current answers. Your local model stays in control.</span>
+              </span>
+              <input id="web-search-toggle" class="setting-toggle" type="checkbox">
+              <span class="toggle-track" aria-hidden="true"></span>
+            </label>
+            <p class="tool-availability" id="web-search-availability" aria-live="polite">Checking web search setup…</p>
+            <p class="settings-note">When enabled, your latest question is sent to Ollama’s web API. The API key remains on this server.</p>
+          </div>
+          <div class="settings-footer">
+            <span>More tools can be added here.</span>
+            <a class="back-to-chat settings-done" href="/">Done</a>
+          </div>
+        </section>
+      </main>
+    </div>
+    <script src="{{ url_for('static', filename='settings.js') }}" defer></script>
+  </body>
+</html>

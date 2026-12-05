@@ -15,6 +15,12 @@ class OllamaWebUITests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Message your model", response.data)
 
+    def test_settings_page_shows_web_search_controls(self):
+        response = self.client.get("/settings")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Web search &amp; browsing", response.data)
+        self.assertIn(b"Back to chat", response.data)
+
     def test_rejects_unsupported_upload(self):
         response = self.client.post(
             "/api/upload",
