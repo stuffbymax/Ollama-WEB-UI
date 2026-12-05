@@ -34,8 +34,8 @@
               <span class="toggle-track" aria-hidden="true"></span>
             </label>
             <p class="tool-availability" id="web-search-availability" aria-live="polite">Checking web search setup…</p>
-            <p class="settings-note">The search preference is saved in this browser. The API key is held in server memory and is not saved to disk or sent back to the browser.</p>
-            <form class="key-form" id="web-key-form" method="post" action="{{ url_for('set_web_api_key') }}">
+            <p class="settings-note" id="web-search-note">The search preference is saved in this browser.</p>
+            <form class="key-form" id="web-key-form" method="post" action="{{ url_for('set_web_api_key') }}" hidden>
               <label class="key-label" for="web-api-key">Ollama Web API key</label>
               <div class="key-entry">
                 <input id="web-api-key" name="api_key" type="password" autocomplete="new-password" maxlength="512" placeholder="Paste an Ollama API key" required>
@@ -44,9 +44,9 @@
               <p class="key-status" id="web-key-status" aria-live="polite"></p>
             </form>
           </div>
-          <p class="security-warning"><strong>HTTP warning:</strong> This page is served over plain HTTP. The key is unencrypted while crossing your LAN. Use this only on a trusted network; HTTPS is recommended.</p>
+          <p class="security-warning" id="web-key-warning" hidden><strong>HTTP warning:</strong> This page is served over plain HTTP. The key is unencrypted while crossing your LAN. Use this only on a trusted network; HTTPS is recommended.</p>
           <div class="settings-footer">
-            <span>The key is cleared when Flask restarts unless supplied through the server environment.</span>
+            <span id="settings-footer-note">Web search uses the configured backend.</span>
             <a class="back-to-chat settings-done" href="/">Done</a>
           </div>
         </section>

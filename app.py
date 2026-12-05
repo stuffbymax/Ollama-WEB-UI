@@ -1,10 +1,15 @@
 import base64
+import http.client
+import html
 import ipaddress
 import json
 import os
+import re
+import ssl
 import socket
+from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urljoin, urlsplit
 
 import requests
 from flask import Flask, Response, jsonify, render_template, request
@@ -27,6 +32,7 @@ OLLAMA_WEB_API = "https://ollama.com/api"
 MAX_WEB_RESULTS = 4
 MAX_WEB_FETCHES = 2
 MAX_WEB_CONTENT_CHARS = 3500
+MAX_WEB_PAGE_BYTES = 1024 * 1024
 WEB_API_KEY_OVERRIDE = None
 
 app = Flask(__name__)
@@ -51,6 +57,39 @@ def _web_api_key():
     return os.environ.get("OLLAMA_API_KEY", "").strip()
 
 
+def _web_search_provider():
+    return os.environ.get("WEB_SEARCH_PROVIDER", "ollama").strip().lower()
+
+
+def _searxng_url():
+    value = os.environ.get("SEARXNG_URL", "").strip().rstrip("/")
+    if not value:
+        return ""
+    try:
+        parsed = urlsplit(value)
+        if (
+            parsed.scheme not in {"http", "https"}
+            or not parsed.hostname
+            or parsed.username
+            or parsed.password
+            or parsed.query
+            or parsed.fragment
+        ):
+            return ""
+        return value
+    except ValueError:
+        return ""
+
+
+def _web_search_available():
+    provider = _web_search_provider()
+    if provider == "searxng":
+        return bool(_searxng_url())
+    if provider == "ollama":
+        return bool(_web_api_key())
+    return False
+
+
 def _same_origin_request():
     origin = request.headers.get("Origin")
     if not origin:
@@ -69,7 +108,7 @@ def _same_origin_request():
 
 
 def _is_safe_web_url(value):
-    """Allow only public HTTPS URLs before asking Ollama to fetch them."""
+    """Allow only public HTTPS URLs for web research."""
     if not isinstance(value, str) or len(value) > 2048:
         return False
     try:
@@ -83,16 +122,132 @@ def _is_safe_web_url(value):
             (".localhost", ".local", ".internal", ".test", ".invalid", ".example")
         ):
             return False
-        try:
-            addresses = [ipaddress.ip_address(hostname)]
-        except ValueError:
-            addresses = {
-                ipaddress.ip_address(result[4][0])
-                for result in socket.getaddrinfo(hostname, 443, type=socket.SOCK_STREAM)
-            }
-        return bool(addresses) and all(address.is_global for address in addresses)
+        return bool(_public_addresses(hostname, 443))
     except (UnicodeError, ValueError, OSError):
         return False
+
+
+def _public_addresses(hostname, port):
+    try:
+        addresses = [ipaddress.ip_address(hostname)]
+    except ValueError:
+        addresses = {
+            ipaddress.ip_address(result[4][0])
+            for result in socket.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
+        }
+    return list(addresses) if addresses and all(address.is_global for address in addresses) else []
+
+
+class _VisibleTextParser(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts = []
+        self.skip_depth = 0
+
+    def handle_starttag(self, tag, _attrs):
+        if tag.lower() in {"script", "style", "noscript", "svg"}:
+            self.skip_depth += 1
+
+    def handle_endtag(self, tag):
+        if tag.lower() in {"script", "style", "noscript", "svg"} and self.skip_depth:
+            self.skip_depth -= 1
+
+    def handle_data(self, data):
+        if not self.skip_depth:
+            self.parts.append(data)
+
+
+def _request_public_page(url):
+    parsed = urlsplit(url)
+    hostname = parsed.hostname.rstrip(".").encode("idna").decode("ascii").lower()
+    addresses = _public_addresses(hostname, 443)
+    if not addresses:
+        raise ValueError("The page host did not resolve to a public address.")
+
+    path = quote(parsed.path or "/", safe="/%:@!$&'()*+,;=-._~")
+    if parsed.query:
+        path += "?" + quote(parsed.query, safe="/?%:@!$&'()*+,;=-._~")
+    request_bytes = (
+        f"GET {path} HTTP/1.1\r\n"
+        f"Host: {hostname}\r\n"
+        "User-Agent: Ollama-Web-UI/1.0\r\n"
+        "Accept: text/html,application/xhtml+xml,text/plain;q=0.9\r\n"
+        "Accept-Encoding: identity\r\n"
+        "Connection: close\r\n\r\n"
+    ).encode("ascii")
+    last_error = None
+
+    for address in addresses:
+        connection = None
+        response = None
+        try:
+            connection = socket.create_connection((str(address), 443), timeout=8)
+            connection = ssl.create_default_context().wrap_socket(
+                connection, server_hostname=hostname
+            )
+            connection.settimeout(8)
+            connection.sendall(request_bytes)
+            response = http.client.HTTPResponse(connection)
+            response.begin()
+            headers = {key.lower(): value for key, value in response.getheaders()}
+            if response.status in {301, 302, 303, 307, 308}:
+                return response.status, headers, b""
+            if response.status != 200:
+                raise ValueError(f"The page returned HTTP {response.status}.")
+            content_type = headers.get("content-type", "").split(";", 1)[0].strip().lower()
+            if content_type not in {"text/html", "application/xhtml+xml", "text/plain"}:
+                raise ValueError("The page is not HTML or plain text.")
+            if headers.get("content-encoding", "identity").lower() not in {"", "identity"}:
+                raise ValueError("The page used an unsupported content encoding.")
+            content_length = headers.get("content-length")
+            if content_length and int(content_length) > MAX_WEB_PAGE_BYTES:
+                raise ValueError("The page is larger than the allowed limit.")
+            body = response.read(MAX_WEB_PAGE_BYTES + 1)
+            if len(body) > MAX_WEB_PAGE_BYTES:
+                raise ValueError("The page is larger than the allowed limit.")
+            return response.status, headers, body
+        except (OSError, ssl.SSLError, http.client.HTTPException) as error:
+            last_error = error
+        finally:
+            if response is not None:
+                response.close()
+            if connection is not None:
+                connection.close()
+
+    raise requests.RequestException("Could not connect to the public webpage.") from last_error
+
+
+def _fetch_searxng_source(source):
+    url = source["url"]
+    for _ in range(3):
+        status, headers, body = _request_public_page(url)
+        if status not in {301, 302, 303, 307, 308}:
+            content_type = headers["content-type"].split(";", 1)
+            charset = "utf-8"
+            if len(content_type) == 2:
+                for parameter in content_type[1].split(";"):
+                    key, separator, value = parameter.strip().partition("=")
+                    if separator and key.lower() == "charset":
+                        charset = value.strip('"\'')
+                        break
+            try:
+                text = body.decode(charset, errors="replace")
+            except LookupError:
+                text = body.decode("utf-8", errors="replace")
+            if headers["content-type"].split(";", 1)[0].strip().lower() != "text/plain":
+                parser = _VisibleTextParser()
+                parser.feed(text)
+                text = " ".join(parser.parts)
+            source["content"] = " ".join(text.split())[:MAX_WEB_CONTENT_CHARS]
+            return
+
+        location = headers.get("location")
+        if not location:
+            raise ValueError("The page returned a redirect without a location.")
+        url = urljoin(url, location)
+        if not _is_safe_web_url(url):
+            raise ValueError("The page redirected to an unsafe URL.")
+    raise ValueError("The page redirected too many times.")
 
 
 def _web_api_request(endpoint, api_key, payload):
@@ -130,12 +285,33 @@ def _event(name, data):
     return f"event: {name}\ndata: {json.dumps(data, ensure_ascii=True)}\n\n"
 
 
-def _search_web(query, api_key):
-    results = _web_api_request(
-        "web_search", api_key, {"query": query[:1000], "max_results": MAX_WEB_RESULTS}
-    ).get("results", [])
+def _search_web(query, api_key=None, provider=None):
+    provider = provider or _web_search_provider()
+    if provider == "searxng":
+        base_url = _searxng_url()
+        if not base_url:
+            raise ValueError("SEARXNG_URL must be a valid SearXNG URL.")
+        response = requests.get(
+            f"{base_url}/search",
+            params={"q": query[:1000], "format": "json", "categories": "general"},
+            timeout=12,
+            allow_redirects=False,
+        )
+        if 300 <= response.status_code < 400:
+            raise requests.HTTPError("SearXNG returned an unexpected redirect.")
+        response.raise_for_status()
+        result = response.json()
+    elif provider == "ollama":
+        result = _web_api_request(
+            "web_search", api_key or "",
+            {"query": query[:1000], "max_results": MAX_WEB_RESULTS},
+        )
+    else:
+        raise ValueError("Unsupported web-search provider.")
+
+    results = result.get("results", []) if isinstance(result, dict) else None
     if not isinstance(results, list):
-        raise ValueError("Ollama returned an invalid search result list.")
+        raise ValueError("The search provider returned an invalid result list.")
 
     sources = []
     seen_urls = set()
@@ -146,10 +322,12 @@ def _search_web(query, api_key):
         if not _is_safe_web_url(url) or url in seen_urls:
             continue
         seen_urls.add(url)
+        content = str(result.get("content") or "")
+        content = html.unescape(re.sub(r"<[^>]*>", " ", content))
         sources.append({
             "title": str(result.get("title") or url)[:200],
             "url": url,
-            "content": str(result.get("content") or "")[:700],
+            "content": " ".join(content.split())[:700],
         })
     return sources
 
@@ -192,13 +370,18 @@ def settings_page():
 
 @app.get("/api/settings")
 def settings():
-    response = jsonify({"web_search_available": bool(_web_api_key())})
+    response = jsonify({
+        "web_search_available": _web_search_available(),
+        "web_search_provider": _web_search_provider(),
+    })
     response.headers["Cache-Control"] = "no-store"
     return response
 
 
 @app.post("/api/settings/web-key")
 def set_web_api_key():
+    if _web_search_provider() != "ollama":
+        return jsonify({"error": "Select the Ollama provider before configuring its API key."}), 409
     if request.content_length is not None and request.content_length > 4096:
         return jsonify({"error": "The settings request is too large."}), 413
     if not _same_origin_request():
@@ -233,7 +416,10 @@ def set_web_api_key():
 
     global WEB_API_KEY_OVERRIDE
     WEB_API_KEY_OVERRIDE = api_key
-    response = jsonify({"web_search_available": True})
+    response = jsonify({
+        "web_search_available": True,
+        "web_search_provider": "ollama",
+    })
     response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -293,10 +479,17 @@ def chat():
         return jsonify({"error": "Select an Ollama model."}), 400
     if not isinstance(messages, list) or not messages or len(messages) > 50:
         return jsonify({"error": "A conversation with 1 to 50 messages is required."}), 400
-    api_key = _web_api_key()
-    if web_search and not api_key:
+    provider = _web_search_provider()
+    api_key = _web_api_key() if provider == "ollama" else ""
+    if web_search and not _web_search_available():
+        if provider == "searxng":
+            error = "SearXNG is selected but SEARXNG_URL is not configured."
+        elif provider == "ollama":
+            error = "Web search needs an Ollama API key. Set OLLAMA_API_KEY or enter it in Settings."
+        else:
+            error = "Web search is unavailable. Select Ollama or SearXNG as the provider."
         return jsonify({
-            "error": "Web search needs an Ollama API key. Set OLLAMA_API_KEY on the server."
+            "error": error
         }), 503
 
     safe_messages = []
@@ -384,18 +577,29 @@ def _stream_web_chat(model, messages, query, api_key):
     def generate():
         sources = []
         warnings = []
+        provider = _web_search_provider()
         if query.strip():
-            yield _event("status", {"message": "Searching the web..."})
+            provider_label = "SearXNG" if provider == "searxng" else "Ollama"
+            yield _event("status", {"message": f"Searching the web with {provider_label}..."})
             try:
-                sources = _search_web(query, api_key)
+                sources = _search_web(query, api_key, provider)
             except (requests.RequestException, ValueError):
                 warnings.append("Web search failed; answering with the local model only.")
-            if sources:
+            if sources and provider == "ollama":
                 # Fetch pages sequentially to bound memory and context usage.
                 for source in sources[:MAX_WEB_FETCHES]:
                     yield _event("status", {"message": f"Reading {source['title']}..."})
                     try:
                         _fetch_web_source(source, api_key)
+                    except (requests.RequestException, ValueError):
+                        warnings.append(
+                            f"Could not read {source['title']}; using its search snippet."
+                        )
+            elif sources and provider == "searxng":
+                for source in sources[:MAX_WEB_FETCHES]:
+                    yield _event("status", {"message": f"Reading {source['title']}..."})
+                    try:
+                        _fetch_searxng_source(source)
                     except (requests.RequestException, ValueError):
                         warnings.append(
                             f"Could not read {source['title']}; using its search snippet."

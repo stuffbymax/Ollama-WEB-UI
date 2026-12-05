@@ -5,6 +5,9 @@ const keyForm = document.getElementById("web-key-form");
 const keyInput = document.getElementById("web-api-key");
 const keyStatus = document.getElementById("web-key-status");
 const saveButton = keyForm.querySelector("button[type=submit]");
+const keyWarning = document.getElementById("web-key-warning");
+const searchNote = document.getElementById("web-search-note");
+const footerNote = document.getElementById("settings-footer-note");
 
 let browserStorageAvailable = true;
 try {
@@ -54,24 +57,41 @@ keyForm.addEventListener("submit", async event => {
   }
 });
 
+function applyAvailability(data) {
+  const provider = data.web_search_provider;
+  const available = data.web_search_available === true;
+  keyForm.hidden = provider !== "ollama";
+  keyWarning.hidden = provider !== "ollama";
+
+  if (provider === "searxng") {
+    searchNote.textContent = "The search preference is saved in this browser. Flask reads up to two result pages from SearXNG; no Ollama web API key is needed.";
+    footerNote.textContent = "Search requests go to the SearXNG service configured on the Flask server.";
+    availability.textContent = available
+      ? "SearXNG is configured. Its connection will be tested when you search."
+      : "Set SEARXNG_URL on the Flask server to enable SearXNG.";
+  } else if (provider === "ollama") {
+    searchNote.textContent = "The search preference is saved in this browser. The API key is held in server memory and is not saved to disk or sent back to the browser.";
+    footerNote.textContent = "The key is cleared when Flask restarts unless supplied through the server environment.";
+    availability.textContent = available
+      ? "An Ollama key is configured. Enter one above to verify or replace it."
+      : "No API key configured. Enter one above to enable web search.";
+  } else {
+    searchNote.textContent = "Select a supported web-search provider in the Flask server environment.";
+    footerNote.textContent = "Supported providers: Ollama and SearXNG.";
+    availability.textContent = "The configured web-search provider is not supported.";
+  }
+
+  availability.classList.toggle("unavailable", !available);
+  if (!available) webSearchToggle.checked = false;
+  webSearchToggle.disabled = !available || !browserStorageAvailable;
+}
+
 fetch("/api/settings")
   .then(response => {
     if (!response.ok) throw new Error("Could not check web search availability.");
     return response.json();
   })
-  .then(data => {
-    if (data.web_search_available) {
-      availability.textContent = "A key is configured. Enter one above to verify or replace it.";
-      availability.classList.remove("unavailable");
-      webSearchToggle.disabled = !browserStorageAvailable;
-      return;
-    }
-
-    availability.textContent = "No API key configured. Enter one above to enable web search.";
-    availability.classList.add("unavailable");
-    webSearchToggle.checked = false;
-    webSearchToggle.disabled = true;
-  })
+  .then(applyAvailability)
   .catch(() => {
     availability.textContent = "Could not check web search availability.";
     availability.classList.add("unavailable");
