@@ -19,7 +19,7 @@
       <main class="settings-page-main">
         <p class="settings-eyebrow">PERSONALIZE YOUR CHAT</p>
         <h1>Tools & settings</h1>
-        <p class="settings-page-description">Choose which tools your assistant can use. These preferences are saved in this browser.</p>
+        <p class="settings-page-description">Choose which tools your assistant can use and configure their access.</p>
 
         <section class="settings-card" aria-labelledby="tools-heading">
           <div class="settings-section">
@@ -34,10 +34,19 @@
               <span class="toggle-track" aria-hidden="true"></span>
             </label>
             <p class="tool-availability" id="web-search-availability" aria-live="polite">Checking web search setup…</p>
-            <p class="settings-note">When enabled, your latest question is sent to Ollama’s web API. The API key remains on this server.</p>
+            <p class="settings-note">The search preference is saved in this browser. The API key is held in server memory and is not saved to disk or sent back to the browser.</p>
+            <form class="key-form" id="web-key-form" method="post" action="{{ url_for('set_web_api_key') }}">
+              <label class="key-label" for="web-api-key">Ollama Web API key</label>
+              <div class="key-entry">
+                <input id="web-api-key" name="api_key" type="password" autocomplete="new-password" maxlength="512" placeholder="Paste an Ollama API key" required>
+                <button class="key-save-button" type="submit">Save & verify</button>
+              </div>
+              <p class="key-status" id="web-key-status" aria-live="polite"></p>
+            </form>
           </div>
+          <p class="security-warning"><strong>HTTP warning:</strong> This page is served over plain HTTP. The key is unencrypted while crossing your LAN. Use this only on a trusted network; HTTPS is recommended.</p>
           <div class="settings-footer">
-            <span>More tools can be added here.</span>
+            <span>The key is cleared when Flask restarts unless supplied through the server environment.</span>
             <a class="back-to-chat settings-done" href="/">Done</a>
           </div>
         </section>

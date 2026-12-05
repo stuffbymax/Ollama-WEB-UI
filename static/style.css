@@ -111,6 +111,18 @@ h1 { margin: 0; font-family: "Segoe UI", Arial, sans-serif; font-size: clamp(27p
 .settings-eyebrow { margin: 0 0 5px; color: #969990; font-size: 9px; font-weight: 700; letter-spacing: 1.2px; }
 .settings-section { padding: 20px 23px; }
 .settings-section h2 { margin: 0 0 11px; color: #777b72; font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
+.key-form { margin: 22px 0 0 46px; }
+.key-label { display: block; margin-bottom: 7px; color: #555950; font-size: 11px; font-weight: 600; }
+.key-entry { display: flex; gap: 8px; }
+.key-entry input { min-width: 0; flex: 1; padding: 9px 10px; border: 1px solid #e2e3dd; border-radius: 7px; outline: 0; background: #fff; font-size: 12px; }
+.key-entry input:focus { border-color: #9baa8f; box-shadow: 0 0 0 2px #6b805c20; }
+.key-save-button { flex: 0 0 auto; padding: 0 12px; border: 0; border-radius: 7px; color: #fff; background: var(--accent); font-size: 11px; font-weight: 600; cursor: pointer; }
+.key-save-button:hover { background: var(--accent-dark); }
+.key-save-button:disabled { opacity: .55; cursor: wait; }
+.key-status { min-height: 15px; margin: 7px 0 0; color: #678052; font-size: 10px; }
+.key-status.error { color: #a16d39; }
+.security-warning { margin: 0; padding: 13px 23px; border-top: 1px solid #eee3d7; color: #896541; background: #fffaf3; font-size: 10px; line-height: 1.6; }
+.security-warning strong { font-weight: 700; }
 .setting-row { display: flex; align-items: center; gap: 12px; min-height: 72px; cursor: pointer; }
 .setting-icon { display: grid; width: 34px; height: 34px; flex: 0 0 34px; place-items: center; border: 1px solid var(--line); border-radius: 9px; color: var(--accent-dark); background: white; font-size: 22px; }
 .setting-copy { display: flex; flex: 1; flex-direction: column; gap: 4px; }
@@ -139,6 +151,8 @@ h1 { margin: 0; font-family: "Segoe UI", Arial, sans-serif; font-size: clamp(27p
   .topbar-actions { gap: 7px; }
   .settings-page-top { height: 58px; padding: 0 16px; }
   .settings-page-main { margin: 36px auto; }
+  .key-form { margin-left: 0; }
+  .security-warning { padding: 12px 16px; }
   .conversation { padding: 20px 17px 10px; }
   .welcome { padding-bottom: 25px; }
   .suggestions { grid-template-columns: 1fr; max-width: 340px; gap: 7px; }

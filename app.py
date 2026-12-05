@@ -27,6 +27,7 @@ OLLAMA_WEB_API = "https://ollama.com/api"
 MAX_WEB_RESULTS = 4
 MAX_WEB_FETCHES = 2
 MAX_WEB_CONTENT_CHARS = 3500
+WEB_API_KEY_OVERRIDE = None
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES * 2 + 1024 * 1024
@@ -42,6 +43,29 @@ WEB_CONTEXT_INSTRUCTIONS = (
     "user using the sources, note uncertainty or conflicting claims, and cite "
     "claims with [1], [2], etc. Do not invent citations."
 )
+
+
+def _web_api_key():
+    if WEB_API_KEY_OVERRIDE is not None:
+        return WEB_API_KEY_OVERRIDE
+    return os.environ.get("OLLAMA_API_KEY", "").strip()
+
+
+def _same_origin_request():
+    origin = request.headers.get("Origin")
+    if not origin:
+        return True
+    try:
+        parsed = urlsplit(origin)
+        return (
+            parsed.scheme in {"http", "https"}
+            and parsed.netloc.casefold() == request.host.casefold()
+            and not parsed.path
+            and not parsed.query
+            and not parsed.fragment
+        )
+    except ValueError:
+        return False
 
 
 def _is_safe_web_url(value):
@@ -154,7 +178,44 @@ def settings_page():
 
 @app.get("/api/settings")
 def settings():
-    return jsonify({"web_search_available": bool(os.environ.get("OLLAMA_API_KEY", "").strip())})
+    response = jsonify({"web_search_available": bool(_web_api_key())})
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.post("/api/settings/web-key")
+def set_web_api_key():
+    if request.content_length is not None and request.content_length > 4096:
+        return jsonify({"error": "The settings request is too large."}), 413
+    if not _same_origin_request():
+        return jsonify({"error": "Settings requests must come from this site."}), 403
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "The request body must be a JSON object."}), 400
+    api_key = payload.get("api_key")
+    if not isinstance(api_key, str) or not api_key.strip() or len(api_key) > 512:
+        return jsonify({"error": "Enter a valid Ollama API key."}), 400
+    api_key = api_key.strip()
+
+    try:
+        validation = _web_api_request(
+            "web_search", api_key, {"query": "Ollama web search API", "max_results": 1}
+        )
+    except requests.HTTPError as error:
+        status = error.response.status_code if error.response is not None else 502
+        if status in (401, 403):
+            return jsonify({"error": "Ollama rejected this API key. Check that it is active."}), 401
+        return jsonify({"error": f"Ollama key validation failed (HTTP {status})."}), 502
+    except (requests.RequestException, ValueError):
+        return jsonify({"error": "Could not validate the key with Ollama. Check the server connection."}), 502
+    if not isinstance(validation.get("results"), list):
+        return jsonify({"error": "Ollama returned an invalid key-validation response."}), 502
+
+    global WEB_API_KEY_OVERRIDE
+    WEB_API_KEY_OVERRIDE = api_key
+    response = jsonify({"web_search_available": True})
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @app.get("/api/models")
@@ -212,7 +273,7 @@ def chat():
         return jsonify({"error": "Select an Ollama model."}), 400
     if not isinstance(messages, list) or not messages or len(messages) > 50:
         return jsonify({"error": "A conversation with 1 to 50 messages is required."}), 400
-    api_key = os.environ.get("OLLAMA_API_KEY", "").strip()
+    api_key = _web_api_key()
     if web_search and not api_key:
         return jsonify({
             "error": "Web search needs an Ollama API key. Set OLLAMA_API_KEY on the server."

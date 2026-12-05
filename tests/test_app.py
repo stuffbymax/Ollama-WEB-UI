@@ -8,6 +8,7 @@ import app
 
 class OllamaWebUITests(unittest.TestCase):
     def setUp(self):
+        app.WEB_API_KEY_OVERRIDE = None
         self.client = app.app.test_client()
 
     def test_homepage_serves_chat_ui(self):
@@ -72,6 +73,43 @@ class OllamaWebUITests(unittest.TestCase):
             response = self.client.get("/api/settings")
         self.assertEqual(response.json, {"web_search_available": True})
         self.assertNotIn(secret, response.get_data(as_text=True))
+
+    @patch("app._web_api_request", return_value={"results": []})
+    def test_settings_accepts_validated_key_without_returning_it(self, validate):
+        secret = "valid-test-key"
+        response = self.client.post(
+            "/api/settings/web-key",
+            json={"api_key": secret},
+            headers={"Origin": "http://localhost"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json, {"web_search_available": True})
+        self.assertNotIn(secret, response.get_data(as_text=True))
+        self.assertEqual(app._web_api_key(), secret)
+        validate.assert_called_once()
+
+    @patch("app._web_api_request")
+    def test_settings_rejects_invalid_key_without_replacing_current_key(self, validate):
+        app.WEB_API_KEY_OVERRIDE = "existing-valid-key"
+        error = app.requests.HTTPError("unauthorized", response=Mock(status_code=401))
+        validate.side_effect = error
+        response = self.client.post(
+            "/api/settings/web-key",
+            json={"api_key": "invalid-key"},
+            headers={"Origin": "http://localhost"},
+        )
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(app._web_api_key(), "existing-valid-key")
+
+    @patch("app._web_api_request")
+    def test_settings_rejects_cross_origin_key_updates(self, validate):
+        response = self.client.post(
+            "/api/settings/web-key",
+            json={"api_key": "test-key"},
+            headers={"Origin": "http://attacker.example"},
+        )
+        self.assertEqual(response.status_code, 403)
+        validate.assert_not_called()
 
     def test_blocks_private_and_non_https_web_urls(self):
         self.assertFalse(app._is_safe_web_url("https://127.0.0.1/admin"))
